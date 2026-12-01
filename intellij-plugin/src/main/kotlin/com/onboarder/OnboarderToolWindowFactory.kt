@@ -172,7 +172,16 @@ class OnboarderToolWindowFactory : ToolWindowFactory {
                 .createSaveFileDialog(descriptor, project)
             val wrapper = dialog.save(null as com.intellij.openapi.vfs.VirtualFile?, name) ?: return@invokeLater
             val bytes = if (kind == "dataurl") {
-                Base64.getDecoder().decode(data.substringAfter(","))
+                // A data: URL is either base64 (e.g. PNG) or percent-encoded text
+                // (e.g. SVG from html-to-image: "image/svg+xml;charset=utf-8,%3Csvg…").
+                // Decoding the latter as base64 throws "Illegal base64 character".
+                val meta = data.substringBefore(",", "")
+                val payload = data.substringAfter(",")
+                if (meta.contains(";base64")) {
+                    Base64.getDecoder().decode(payload)
+                } else {
+                    java.net.URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
+                }
             } else data.toByteArray(Charsets.UTF_8)
             Files.write(wrapper.file.toPath(), bytes)
         }

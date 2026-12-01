@@ -24,6 +24,21 @@ function flowTitle(userMsg: { role: string; text: string } | undefined): string 
   return q.length <= 100 ? q : q.slice(0, 97).trimEnd() + "…";
 }
 
+// Nodes a bot answer can export: the ones it highlighted on the map (focus_view)
+// plus any it cited inline as [node:…] chips. Harvesting the chips too means the
+// button shows whenever the answer points at a real flow — not only when the model
+// happened to call focus_view.
+function exportableIds(m: ChatMsg, g: DGraph): string[] {
+  const ids: string[] = [...(m.flowIds ?? [])];
+  const re = new RegExp(CHIP_RE.source, "g");
+  let mm: RegExpExecArray | null;
+  while ((mm = re.exec(m.text)) !== null) {
+    const id = mm[1];
+    if (!ids.includes(id) && g.byId.has(id)) ids.push(id);
+  }
+  return ids;
+}
+
 function prettyActivity(name: string, input: Record<string, any>): string {
   switch (name) {
     case "query_graph": return "Queried graph";
@@ -180,16 +195,21 @@ export function ChatPanel({ wsId, g, llmEnabled, onDirective, onChip, onClose, a
                   <Icon.check />{m.activities.join(" · ")}
                 </div>
               )}
-              {m.role === "bot" && !m.streaming && onExportFlow && (m.flowIds?.length ?? 0) >= 2 && (
-                <button
-                  className="flow-export-btn"
-                  onClick={() => onExportFlow(m.flowIds!, flowTitle(msgs[i - 1]))}
-                  title="Turn the nodes I found into a shareable flow report (AI summary + diagram, Markdown / PDF)"
-                >
-                  <Icon.file style={{ width: 13, height: 13 }} />
-                  Export this flow <span className="flow-export-count">{m.flowIds!.length} nodes</span>
-                </button>
-              )}
+              {(() => {
+                if (m.role !== "bot" || m.streaming || !onExportFlow) return null;
+                const ids = exportableIds(m, g);
+                if (ids.length < 2) return null;
+                return (
+                  <button
+                    className="flow-export-btn"
+                    onClick={() => onExportFlow(ids, flowTitle(msgs[i - 1]))}
+                    title="Turn the nodes I found into a shareable flow report (AI summary + diagram, Markdown / PDF)"
+                  >
+                    <Icon.file style={{ width: 13, height: 13 }} />
+                    Export this flow <span className="flow-export-count">{ids.length} nodes</span>
+                  </button>
+                );
+              })()}
             </div>
           </div>
         ))}

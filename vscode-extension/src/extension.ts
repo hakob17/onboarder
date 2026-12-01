@@ -631,8 +631,16 @@ async function openMap(context: vscode.ExtensionContext, quick = false): Promise
             vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir(), msg.name)),
         });
         if (!target) return;
+        // A data: URL is either base64 (e.g. PNG) or percent-encoded text (e.g. SVG
+        // from html-to-image: "image/svg+xml;charset=utf-8,%3Csvg…"). Decoding the
+        // latter as base64 throws an illegal-character error.
+        const comma = msg.data.indexOf(",");
+        const meta = comma >= 0 ? msg.data.slice(0, comma) : "";
+        const payload = comma >= 0 ? msg.data.slice(comma + 1) : msg.data;
         const bytes = msg.kind === "dataurl"
-          ? Buffer.from(msg.data.slice(msg.data.indexOf(",") + 1), "base64")
+          ? (/;base64/i.test(meta)
+              ? Buffer.from(payload, "base64")
+              : Buffer.from(decodeURIComponent(payload), "utf8"))
           : Buffer.from(msg.data, "utf8");
         await vscode.workspace.fs.writeFile(target, bytes);
         vscode.window.showInformationMessage(`Onboarder: saved ${path.basename(target.fsPath)}`);
