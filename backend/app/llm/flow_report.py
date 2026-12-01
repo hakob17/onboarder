@@ -34,8 +34,8 @@ def generate_flow_report(workspace_id: str, from_id: str | None = None,
                 seen.add(nid)
                 ordered.append(nid)
     else:
-        from ..analysis.graph import trace
-        for path in sorted(trace(workspace_id, from_id, None, max_depth=12), key=len, reverse=True):
+        from ..analysis.graph import trace_through
+        for path in sorted(trace_through(workspace_id, from_id, max_depth=12), key=len, reverse=True):
             for nid in path:
                 if nid not in seen:
                     seen.add(nid)

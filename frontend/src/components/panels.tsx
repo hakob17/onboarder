@@ -314,7 +314,7 @@ export function TablePanel({ wsId, g, detail, projName, onClose, onReload }: {
 }
 
 // ---------- logic / repository / outbound detail ----------
-export function NodePanel({ wsId, g, detail, llmEnabled, onClose, onJump, onReload, onFlowReport, flowBusy }: {
+export function NodePanel({ wsId, g, detail, llmEnabled, onClose, onJump, onReload, onFlowReport, flowBusy, onAsk }: {
   wsId: string;
   g: DGraph;
   detail: NodeDetail;
@@ -324,6 +324,7 @@ export function NodePanel({ wsId, g, detail, llmEnabled, onClose, onJump, onRelo
   onReload: () => void;
   onFlowReport?: (nodeId: string) => void;
   flowBusy?: boolean;
+  onAsk?: (prompt: string) => void;
 }) {
   const dn = g.byId.get(detail.id);
   const [code, setCode] = useState<{ lines: string[]; start: number } | null>(null);
@@ -365,13 +366,30 @@ export function NodePanel({ wsId, g, detail, llmEnabled, onClose, onJump, onRelo
         </div>
       </div>
       <div className="panel-body">
-        {onFlowReport && ["entry_point", "page", "screen"].includes(detail.kind) && (
-          <button className="tbtn" style={{ width: "100%", justifyContent: "center", marginBottom: 14 }}
-            disabled={flowBusy} onClick={() => onFlowReport(detail.id)}>
-            <Icon.spark style={{ color: "var(--brand)" }} />
-            {flowBusy ? "Tracing flow…" : "Export flow report"}
-          </button>
-        )}
+        {(() => {
+          const canFlow = !!onFlowReport
+            && ["entry_point", "page", "screen", "logic", "data_access"].includes(detail.kind);
+          const canAsk = !!onAsk && llmEnabled && detail.kind !== "outbound_call";
+          if (!canFlow && !canAsk) return null;
+          return (
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+              {canFlow && (
+                <button className="tbtn" style={{ flex: 1, justifyContent: "center" }}
+                  disabled={flowBusy} onClick={() => onFlowReport!(detail.id)}>
+                  <Icon.spark style={{ color: "var(--brand)" }} />
+                  {flowBusy ? "Tracing…" : "Export flow"}
+                </button>
+              )}
+              {canAsk && (
+                <button className="tbtn" style={{ flex: 1, justifyContent: "center" }}
+                  onClick={() => onAsk!(`Explain the ${detail.name} ${layer} and walk through the flows it takes part in — what calls it, what it calls, and the data it touches, end to end.`)}>
+                  <Icon.chat style={{ width: 14, height: 14 }} />
+                  Ask in chat
+                </button>
+              )}
+            </div>
+          );
+        })()}
         {detail.kind !== "outbound_call" && (
           <AICard wsId={wsId} nodeId={detail.id} card={detail.card} llmEnabled={llmEnabled} />
         )}

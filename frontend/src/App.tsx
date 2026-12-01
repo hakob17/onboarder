@@ -434,7 +434,9 @@ export default function App() {
     if (!ws) return;
     setFlowBusy(true);
     try {
-      setFlowReport(await api.getFlowReport(ws.id, nodeId));
+      // title the report by the clicked node, even though the flow starts upstream of it
+      const label = g?.byId.get(nodeId)?.label;
+      setFlowReport(await api.getFlowReport(ws.id, nodeId, label));
     } catch (e) {
       setTourError(`Flow report failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -632,6 +634,7 @@ export default function App() {
               onReload={() => void refreshGraph()}
               onFlowReport={(id) => void openFlowReport(id)}
               flowBusy={flowBusy}
+              onAsk={(q) => { setChatAsk(q); setView("chat"); }}
             />
           )}
           {tour && (

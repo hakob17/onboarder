@@ -203,8 +203,9 @@ export const api = {
 
   getOverview: async (wsId: string) =>
     j<RepoOverview>(await fetch(`${BASE}/workspaces/${wsId}/overview`)),
-  getFlowReport: async (wsId: string, fromId: string) =>
-    j<FlowReport>(await fetch(`${BASE}/workspaces/${wsId}/flow-report?from_id=${encodeURIComponent(fromId)}`)),
+  getFlowReport: async (wsId: string, fromId: string, title?: string) =>
+    j<FlowReport>(await fetch(`${BASE}/workspaces/${wsId}/flow-report?from_id=${encodeURIComponent(fromId)}`
+      + (title ? `&title=${encodeURIComponent(title)}` : ""))),
   getFlowReportFromNodes: async (wsId: string, nodeIds: string[], title?: string) =>
     j<FlowReport>(await fetch(`${BASE}/workspaces/${wsId}/flow-report`, {
       method: "POST", headers: { "content-type": "application/json" },

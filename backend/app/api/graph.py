@@ -35,12 +35,13 @@ def get_trace(ws_id: str, from_id: str, to_id: str | None = None, max_depth: int
 
 
 @router.get("/workspaces/{ws_id}/flow-report")
-def flow_report(ws_id: str, from_id: str) -> dict:
-    """Markdown report of the flow from an endpoint, traced end-to-end (AI narrative if a
-    key / local CLI is configured, otherwise the grounded step list)."""
+def flow_report(ws_id: str, from_id: str, title: str | None = None) -> dict:
+    """Markdown report of the flow through a node, traced end-to-end (upstream callers +
+    downstream calls), with an AI narrative if a key / local CLI is configured, otherwise
+    the grounded step list. `title` overrides the heading (e.g. the clicked node's name)."""
     from ..llm.flow_report import generate_flow_report
     try:
-        return generate_flow_report(ws_id, from_id=from_id)
+        return generate_flow_report(ws_id, from_id=from_id, title=title)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
 

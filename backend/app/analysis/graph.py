@@ -142,6 +142,43 @@ def trace(workspace_id: str, from_id: str, to_id: str | None = None, max_depth: 
         conn.close()
 
 
+def _trace_upstream(workspace_id: str, node_id: str, max_depth: int = 12) -> list[list[str]]:
+    """Walk callers backwards: paths that end at node_id (root → … → node_id)."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            WITH RECURSIVE walk(node, depth, path) AS (
+              SELECT :nid, 0, :nid
+              UNION ALL
+              SELECT e.src, w.depth + 1, e.src || '|' || w.path
+              FROM edges e JOIN walk w ON e.dst = w.node
+              WHERE e.workspace_id = :ws
+                AND w.depth < :max_depth
+                AND instr('|' || w.path || '|', '|' || e.src || '|') = 0
+            )
+            SELECT path FROM walk
+            """,
+            {"nid": node_id, "ws": workspace_id, "max_depth": max_depth},
+        ).fetchall()
+    finally:
+        conn.close()
+    paths = [r["path"].split("|") for r in rows if "|" in r["path"]]
+    return paths
+
+
+def trace_through(workspace_id: str, node_id: str, max_depth: int = 12) -> list[list[str]]:
+    """Flow(s) that pass *through* a node — e.g. a service: its upstream entry points
+    plus everything it reaches downstream, so exporting from a mid-flow node still
+    gives an end-to-end picture (entry → controller → service → repository → table)."""
+    down = trace(workspace_id, node_id, None, max_depth) or [[node_id]]
+    up = _trace_upstream(workspace_id, node_id, max_depth)
+    if not up:
+        return down
+    best_up = max(up, key=len)  # root → … → node_id
+    return [best_up[:-1] + d for d in down]  # avoid duplicating node_id at the seam
+
+
 def workspace_overview(workspace_id: str) -> dict:
     """Repo-level view: each project with its node counts, plus cross-project links
     aggregated by (source repo → target repo) with the underlying connections."""

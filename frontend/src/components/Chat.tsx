@@ -85,30 +85,41 @@ export function ChatPanel({ wsId, g, llmEnabled, onDirective, onChip, onClose, a
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [histLoaded, setHistLoaded] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let alive = true;
+    setHistLoaded(false);
     api.chatHistory(wsId)
-      .then((rows) => setMsgs(rows.map((r) => ({
+      .then((rows) => { if (alive) setMsgs(rows.map((r) => ({
         role: r.role === "user" ? "user" : "bot",
         text: r.content,
         activities: [],
-      }))))
-      .catch(() => undefined);
+      }))); })
+      .catch(() => undefined)
+      .finally(() => { if (alive) setHistLoaded(true); });
+    return () => { alive = false; };
   }, [wsId]);
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [msgs]);
 
-  // question handed in from outside (VS Code "Ask Onboarder" command)
+  // question handed in from outside (node panel "Ask in chat", VS Code command).
+  // Wait for history to load first, else its fetch resolves afterwards and clobbers
+  // the question we just sent; the ref guards against the effect firing twice
+  // (once for `ask`, once when `histLoaded` flips) and sending it twice.
+  const sentAskRef = useRef<string | null>(null);
   useEffect(() => {
-    if (ask && llmEnabled && !busy) {
+    if (!ask) { sentAskRef.current = null; return; }
+    if (llmEnabled && !busy && histLoaded && sentAskRef.current !== ask) {
+      sentAskRef.current = ask;
       onAskConsumed?.();
       void send(ask);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask, llmEnabled]);
+  }, [ask, llmEnabled, histLoaded]);
 
   const patchLast = (fn: (m: ChatMsg) => ChatMsg) =>
     setMsgs((ms) => ms.map((m, i) => (i === ms.length - 1 ? fn(m) : m)));
