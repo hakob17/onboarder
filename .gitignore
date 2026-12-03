@@ -9,5 +9,6 @@ dist/
 vscode-extension/out/
 vscode-extension/media/
 *.vsix
+!/onboarder-vscode.vsix
 .env
 .DS_Store

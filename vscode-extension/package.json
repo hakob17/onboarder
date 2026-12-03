@@ -95,7 +95,7 @@
     "watch": "tsc -w -p .",
     "bundle-frontend": "node scripts/bundle-frontend.js",
     "bundle-engine": "node scripts/bundle-engine.js",
-    "package": "npm run compile && npm run bundle-frontend && npm run bundle-engine && npx --yes @vscode/vsce package --allow-missing-repository"
+    "package": "npm run compile && npm run bundle-frontend && npm run bundle-engine && npx --yes @vscode/vsce package --allow-missing-repository && node scripts/copy-vsix.js"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

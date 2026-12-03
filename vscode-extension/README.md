@@ -39,11 +39,17 @@ Extension"). In the dev host window, open any project folder and run
 
 ## Packaging
 
-`npm run package` compiles, bundles the built frontend into `media/dist`, and
-produces `onboarder-<version>.vsix` (installable via "Extensions: Install from
-VSIX…"). The Python backend is still required on the machine (`uv` + the
-`backend/` folder, or point `onboarder.backendUrl` at a running instance);
-bundling it as a standalone binary (PyInstaller) is future work.
+`npm run package` compiles, bundles the built frontend and the self-contained
+engine, produces `onboarder-<version>.vsix`, and copies it to a stable
+**`onboarder-vscode.vsix`** at the repo root. That stable file is the
+direct-download installer — the VS Code counterpart of `onboarder-intellij.zip`
+— and its link never changes as the version bumps, because the version lives in
+the `.vsix` manifest, not the filename. Install either file via **Extensions:
+Install from VSIX…** or `code --install-extension onboarder-vscode.vsix`.
+
+> The versioned `onboarder-<version>.vsix` copies are git-ignored (see the
+> `*.vsix` / `!/onboarder-vscode.vsix` rules); only the stable root file is
+> committed, so GitHub always offers the current build.
 
 ## Local vs remote backend
 
