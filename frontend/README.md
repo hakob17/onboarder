@@ -26,8 +26,9 @@ generates (or replays) an AI walkthrough whose steps drive the map highlights.
 | System map | Five barycenter-ordered columns (endpoints → tables); curved hairline edges; dashed = low-confidence, dotted teal = cross-project/outbound; zoom + minimap; topbar search highlights matches |
 | Trace | Click an endpoint → `GET /trace` → animated flow highlight, rest dimmed |
 | Table view | Star layout (services → repositories → table) with red/green writes/reads; panel with writer/reader chains, `file:line` evidence links (click → inline code peek), columns with PK |
-| Service detail | AI summary card (lazy `POST /enrich`, cached), tokenized source viewer with evidence lines highlighted, in/out dependency lists, legend |
-| Chat | Docked panel over the dimmed map; real streaming from `POST /chat`; `[node:id]` citations render as clickable chips; `focus_view` tool calls drive the map live; activity line from tool events |
+| Service detail | AI summary card (lazy `POST /enrich`, cached), tokenized source viewer with evidence lines highlighted, in/out dependency lists, legend. **Export flow** (`GET /flow-report?from_id=…&title=…` → `trace_through`: upstream entry point + downstream) and **Ask in chat** (seeds a question, switches to the chat view) |
+| Chat | Docked panel over the dimmed map; real streaming from `POST /chat`; `[node:id]` citations render as clickable chips; `focus_view` tool calls drive the map live; activity line from tool events. Any grounded answer (highlighted nodes or `[node:…]` chips, ≥ 2) gets an **Export this flow** button |
+| Flow report | `FlowReport.tsx` modal: path diagram, AI narrative (Business Meaning · Mechanics) and numbered `file:line` steps, titled `Flow — <node>`; **Markdown** (`saveArtifact` → `.md`) and **Save as PDF** (`window.print()`) |
 
 ## Structure
 
@@ -43,9 +44,10 @@ src/
     ├── NodeCard.tsx  layer-tinted node cards, method chips, project chips
     ├── MapGraph.tsx  layered map, edges, zoom, minimap
     ├── StarGraph.tsx table-centric star with reads/writes coloring
-    ├── panels.tsx    table panel, node panel, AI card, evidence code peek
+    ├── panels.tsx    table panel, node panel (Export flow / Ask in chat), AI card, evidence code peek
     ├── CodeViewer.tsx lightweight tokenizer + line highlights
-    ├── Chat.tsx      streaming chat, node chips, ui directives
+    ├── Chat.tsx      streaming chat, node chips, ui directives, Export this flow
+    ├── FlowReport.tsx flow-report modal (diagram + narrative + file:line, Markdown / PDF)
     └── Upload.tsx    drop zone, recents, analysis stepper + log
 ```
 
