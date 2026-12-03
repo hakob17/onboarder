@@ -47,8 +47,11 @@ jobs:
         shell: bash
         run: bash backend/build_engine.sh
 
+      # No `shell: bash` here on purpose: under Git Bash, Windows resolves `tar`
+      # to GNU tar, which misreads the `D:\…` output path as a remote host
+      # ("Cannot connect to D:"). The default shell (pwsh on Windows) uses the
+      # built-in bsdtar from System32, which handles drive-letter paths.
       - name: Tar it as onboarder-engine-${{ matrix.target }}.tar.gz
-        shell: bash
         run: node vscode-extension/scripts/bundle-engine.js
 
       - name: Verify the tarball matches this target
