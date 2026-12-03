@@ -186,7 +186,12 @@ async function spawnBackend(context: vscode.ExtensionContext, proc: cp.ChildProc
   context.subscriptions.push({ dispose: () => proc.kill() });
 
   const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 30000;
+  // First launch of the PyInstaller engine on Windows loses a race against
+  // endpoint antivirus, which scans the ~100 MB onedir as each DLL loads — a
+  // cold start can exceed 30s. Give it room so first run doesn't spuriously
+  // fail over to the hosted/upload path (which also needs `zip`, absent on
+  // Windows). Subsequent launches reuse the warm, already-scanned files.
+  const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
     if (await healthy(baseUrl)) {
       backend = { baseUrl, proc, mode: "local" };
@@ -196,7 +201,7 @@ async function spawnBackend(context: vscode.ExtensionContext, proc: cp.ChildProc
   }
   proc.kill();
   output.show(true);
-  throw new Error(`Onboarder ${label} did not become healthy within 30s — see the Onboarder output channel`);
+  throw new Error(`Onboarder ${label} did not become healthy within 90s — see the Onboarder output channel`);
 }
 
 async function spawnEngine(context: vscode.ExtensionContext): Promise<Backend> {
