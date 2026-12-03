@@ -1,0 +1,136 @@
+name: Build universal extension
+
+# Builds the self-contained analysis engine on each OS (PyInstaller can't
+# cross-compile), then packages ONE universal .vsix that bundles all of them —
+# so a single file installs and runs locally on macOS, Windows and Linux with no
+# Python required. Published to a GitHub Release.
+#
+# Trigger: "Run workflow" (workflow_dispatch) or push a tag like v0.12.15.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish the universal .vsix + engines under (created if missing)"
+        required: false
+        default: "universal-latest"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  engine:
+    name: engine · ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14          # Apple Silicon  -> darwin-arm64
+            target: darwin-arm64
+          - os: windows-latest    # x64            -> win32-x64
+            target: win32-x64
+          - os: ubuntu-22.04      # x64, older glibc for broad compat -> linux-x64
+            target: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # uv provides Python 3.12 automatically (reads backend/pyproject.toml).
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Build the self-contained engine (PyInstaller, this OS)
+        shell: bash
+        run: bash backend/build_engine.sh
+
+      - name: Tar it as onboarder-engine-${{ matrix.target }}.tar.gz
+        shell: bash
+        run: node vscode-extension/scripts/bundle-engine.js
+
+      - name: Verify the tarball matches this target
+        shell: bash
+        run: |
+          ls -la vscode-extension/media/engine/
+          test -f "vscode-extension/media/engine/onboarder-engine-${{ matrix.target }}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.target }}
+          path: vscode-extension/media/engine/onboarder-engine-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  package:
+    name: package universal .vsix
+    needs: engine
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pull every engine tarball
+        uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: _engines
+          merge-multiple: true
+
+      - name: Stage all engines into media/engine
+        run: |
+          mkdir -p vscode-extension/media/engine
+          cp _engines/*.tar.gz vscode-extension/media/engine/
+          echo "Universal engine set bundled into the .vsix:"
+          ls -la vscode-extension/media/engine/
+
+      - name: Build the web UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Compile the extension + bundle the UI (NOT the engine — already staged)
+        working-directory: vscode-extension
+        run: |
+          npm ci
+          npm run compile
+          npm run bundle-frontend
+
+      - name: Package the universal .vsix
+        working-directory: vscode-extension
+        run: npx --yes @vscode/vsce package --allow-missing-repository -o onboarder-vscode-universal.vsix
+
+      - name: Show what went into the .vsix
+        working-directory: vscode-extension
+        run: npx --yes @vscode/vsce ls || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onboarder-vscode-universal
+          path: vscode-extension/onboarder-vscode-universal.vsix
+          if-no-files-found: error
+
+      - name: Publish the Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+          name: Onboarder extension — universal
+          body: |
+            Cross-platform Onboarder VS Code / Antigravity extension.
+
+            **`onboarder-vscode-universal.vsix`** bundles the analysis engine for
+            macOS (arm64), Windows (x64) and Linux (x64). Install it on any of
+            those and the matching engine runs locally — no Python, no `zip`, no
+            upload. Install via **Extensions: Install from VSIX…** or
+            `code --install-extension onboarder-vscode-universal.vsix`.
+
+            The per-OS `onboarder-engine-*.tar.gz` assets are the raw engines
+            (used by the extension's download-fallback).
+          files: |
+            vscode-extension/onboarder-vscode-universal.vsix
+            vscode-extension/media/engine/*.tar.gz
+          fail_on_unmatched_files: true

@@ -82,10 +82,20 @@ cd ../vscode-extension && npm install && npm run package  # → onboarder-<ver>.
 cd intellij-plugin && gradle buildPlugin                 # after building the engine + frontend above
 ```
 
-**Install a prebuilt plugin** (no build): VS Code / Antigravity →
-`onboarder-vscode.vsix` via **Extensions: Install from VSIX…**; IntelliJ →
-`onboarder-intellij.zip` via **Settings | Plugins | ⚙ | Install Plugin from Disk…**.
-Both are kept current at the repo root.
+**Install a prebuilt plugin** (no build):
+
+- **VS Code / Antigravity, any OS** — download **`onboarder-vscode-universal.vsix`**
+  from the [latest Release](https://github.com/hakob17/onboarder/releases) and install via
+  **Extensions: Install from VSIX…**. It bundles the engine for macOS (arm64), Windows (x64)
+  and Linux (x64), so it runs locally with no Python. (The repo-root `onboarder-vscode.vsix`
+  is the **macOS-only** build — the universal one is built per-OS in CI, see
+  [`.github/workflows/release.yml`](.github/workflows/release.yml).)
+- **IntelliJ** — `onboarder-intellij.zip` (repo root) via
+  **Settings | Plugins | ⚙ | Install Plugin from Disk…**.
+
+> On a platform without a matching prebuilt engine, point the extension at a Python
+> checkout instead: set `onboarder.engineMode` to `python-dev` and `onboarder.backendPath`
+> to this repo's `backend/` folder (needs `uv`). No bundled binary required.
 
 ### Connect your IDE's AI (MCP)
 
