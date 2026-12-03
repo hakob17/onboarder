@@ -56,10 +56,10 @@ class ModelExtractor:
                 break
             rel = str(p.relative_to(src_root))
             try:
+                if p.stat().st_size > MAX_BYTES:   # skip big/generated files without reading them
+                    continue
                 text = p.read_text("utf-8", errors="replace")
             except OSError:
-                continue
-            if len(text) > MAX_BYTES:
                 continue
             line_at = lambda m: text.count("\n", 0, m.start()) + 1  # noqa: E731
             if ext in {".java", ".kt"}:

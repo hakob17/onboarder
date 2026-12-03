@@ -19,6 +19,9 @@ from ..languages import walk_files
 SDL_EXTS = {".graphql", ".graphqls", ".gql"}
 MAX_SDL_FILES = 400
 MAX_SDL_BYTES = 512 * 1024
+MAX_JS_BYTES = 512 * 1024      # inline-gql scan: skip bigger (usually generated) JS/TS files
+MAX_JS_FILES = 4000            # and bound how many JS/TS files we read at all
+_MAX_BRACE_SCAN = 50_000       # safety window for _brace_body (a real type body is tiny)
 _ROOT_TYPES = {"Query": "query", "Mutation": "mutation", "Subscription": "subscription"}
 
 # `type X @key(...) {`  /  `extend type X @key(...) {`
@@ -31,16 +34,29 @@ _FIELD_RE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s*:\s*([\[\]\w!]+)(
 
 
 def _brace_body(text: str, brace_idx: int) -> str:
+    # Find the matching close brace by jumping brace-to-brace with str.find
+    # (C-level) rather than visiting every character in Python. An unbalanced
+    # brace — common in a `${...}` interpolation inside a gql template — then
+    # costs one failed find per type instead of a full char-by-char scan to
+    # EOF, which is what turned a big inline schema into an O(n^2) stall
+    # ("stuck on analyzing"). The window is a safety cap; real bodies are tiny.
+    end = min(len(text), brace_idx + _MAX_BRACE_SCAN)
     depth = 0
-    for j in range(brace_idx, len(text)):
-        c = text[j]
-        if c == "{":
+    i = brace_idx
+    while i < end:
+        nxt_open = text.find("{", i, end)
+        nxt_close = text.find("}", i, end)
+        if nxt_close == -1:
+            break
+        if nxt_open != -1 and nxt_open < nxt_close:
             depth += 1
-        elif c == "}":
+            i = nxt_open + 1
+        else:
             depth -= 1
             if depth == 0:
-                return text[brace_idx + 1:j]
-    return text[brace_idx + 1:]
+                return text[brace_idx + 1:nxt_close]
+            i = nxt_close + 1
+    return text[brace_idx + 1:end]
 
 
 def _scan_sdl(text: str):
@@ -109,31 +125,40 @@ class GraphQLFederationExtractor:
             except OSError:
                 pass
 
-        count = 0
+        sdl_count = 0
+        js_count = 0
         for path in walk_files(src_root):
             ext = path.suffix.lower()
-            if ext not in SDL_EXTS and not (scan_js and ext in (".ts", ".tsx", ".js", ".jsx", ".mjs")):
+            is_sdl = ext in SDL_EXTS
+            is_js = scan_js and ext in (".ts", ".tsx", ".js", ".jsx", ".mjs")
+            if not is_sdl and not is_js:
                 continue
-            rel = str(path.relative_to(src_root))
+            if is_sdl and sdl_count >= MAX_SDL_FILES:
+                continue
+            if is_js and js_count >= MAX_JS_FILES:
+                continue
+            # Check size WITHOUT reading: a generated schema or codegen `graphql.ts`
+            # can be many MB, and read_text would pull the whole thing in and (under
+            # endpoint AV scanning every read) stall — the "stuck on analyzing" symptom.
+            cap = MAX_SDL_BYTES if is_sdl else MAX_JS_BYTES
             try:
-                if ext in SDL_EXTS:
-                    text = path.read_text("utf-8", errors="replace")
-                    if len(text) > MAX_SDL_BYTES:
-                        continue
-                    record(text, rel)
-                    stats["sdl_files"] += 1
-                    count += 1
-                else:
-                    text = path.read_text("utf-8", errors="replace")
-                    if "gql`" not in text and "graphql`" not in text:
-                        continue
-                    for tag in _GQL_TAG_RE.findall(text):
-                        if "type " in tag or "extend " in tag:
-                            record(tag, rel)
+                if path.stat().st_size > cap:
+                    continue
+                text = path.read_text("utf-8", errors="replace")
             except OSError:
                 continue
-            if count > MAX_SDL_FILES:
-                break
+            rel = str(path.relative_to(src_root))
+            if is_sdl:
+                record(text, rel)
+                stats["sdl_files"] += 1
+                sdl_count += 1
+            else:
+                js_count += 1
+                if "gql`" not in text and "graphql`" not in text:
+                    continue
+                for tag in _GQL_TAG_RE.findall(text):
+                    if "type " in tag or "extend " in tag:
+                        record(tag, rel)
 
         if not entities and not operations:
             return [], [], {}
